@@ -1,0 +1,189 @@
+\documentclass[10pt]{article}
+% [preprint] shows the author name and removes TMLR submission marks (right for a course paper).
+\usepackage[preprint]{tmlr}
+\input{math_commands.tex}
+
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{amsmath}
+
+% Red placeholders: everything marked \tbd{...} must be replaced once results are in.
+% Search the file for "\tbd" to find them all. Set \showtbdfalse to check the final layout.
+\newif\ifshowtbd\showtbdtrue
+\newcommand{\tbd}[1]{\ifshowtbd\textcolor{red}{[#1]}\fi}
+
+% Insert a table / figure produced by scripts/make_report.py, or a placeholder if not yet generated.
+\newcommand{\resulttable}[1]{\IfFileExists{tables/#1.tex}{\input{tables/#1.tex}}%
+  {\fbox{\parbox{0.8\linewidth}{\centering\textcolor{red}{Run \texttt{scripts/make\_report.py} to generate \texttt{tables/\detokenize{#1}.tex}}}}}}
+\newcommand{\resultfig}[2]{\IfFileExists{figures/#1.png}{\includegraphics[width=#2]{figures/#1.png}}%
+  {\fbox{\parbox[c][3cm][c]{#2}{\centering\textcolor{red}{Figure \texttt{figures/\detokenize{#1}.png} not generated yet}}}}}
+
+\title{Detecting Building Changes in Satellite Images:\\
+Image Differencing versus U-Net Segmentation}
+
+\author{\name Richelle Williams \email \tbd{your@fau.edu} \\
+      \addr Department of Electrical Engineering and Computer Science\\
+      Florida Atlantic University}
+
+\def\month{12}
+\def\year{2026}
+\def\openreview{\url{https://github.com/RichWilliams772/satellite-building-change-detection}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Images of the same location taken years apart reveal where buildings have been constructed or demolished, but comparing them automatically is hard: simple pixel differencing responds equally to new buildings and to irrelevant changes in illumination, shadows, vegetation, and image quality. We compare three approaches on the LEVIR-CD building change detection benchmark: (1) absolute image differencing with a global threshold selected on the validation split, (2) a U-Net that receives the before and after RGB images concatenated as six input channels, and (3) the same U-Net trained with random brightness, blur, and JPEG-compression augmentation. On the clean test set, the U-Net reaches a change-class F1 of \tbd{XX.X}\% and IoU of \tbd{XX.X}\%, compared with \tbd{XX.X}\% F1 and \tbd{XX.X}\% IoU for differencing. We further evaluate all methods on controlled degradations of the test images. \tbd{One sentence on whether quality augmentation reduced the drop in F1 under brightness, blur, and compression changes, with the size of the effect.} Code and instructions to reproduce all results are available at \url{https://github.com/RichWilliams772/satellite-building-change-detection}.
+\end{abstract}
+
+% ---------------------------------------------------------------------------
+\section{Introduction}
+\label{sec:intro}
+
+Comparing remote-sensing images of the same location acquired at different times shows where the built environment has changed. Building change maps help city planners monitor development, update maps, and identify areas that need further review. Doing this by hand over large collections of images is slow, so automatic \emph{change detection} has long been studied in remote sensing \citep{singh1989review}.
+
+The simplest automatic method subtracts the two co-registered images and marks pixels with a large difference as changed. Its weakness is that it cannot tell \emph{relevant} changes (a new building) from \emph{irrelevant} ones: a different sun angle moves shadows, seasons change vegetation, and two acquisitions often differ in brightness, sharpness, or compression. All of these produce large pixel differences. A learned model, in contrast, can be trained to respond only to the changes marked in reference labels.
+
+This project tests the following hypothesis:
+\begin{quote}
+\emph{A U-Net segmentation model trained on paired images will detect building changes more accurately than a thresholded image-difference baseline, as measured by change-class F1 score and intersection over union (IoU). Training with brightness, blur, and compression augmentation will improve performance when image quality varies.}
+\end{quote}
+
+Our contributions are:
+\begin{itemize}
+  \item A controlled comparison of thresholded differencing and a six-channel U-Net on LEVIR-CD \citep{chen2020levir}, with the official data split preserved and the baseline threshold selected on validation data only.
+  \item A robustness test in which the post-change test image is darkened or brightened, blurred, or JPEG-compressed at fixed severities while labels are kept, and an ablation showing the effect of image-quality augmentation under an identical training budget.
+  \item An analysis of remaining failure cases (small buildings, shadows, vegetation) and an open-source implementation.
+\end{itemize}
+
+This work also connects to a broader research interest in AI systems that rely on evolving information sources: an older image may no longer describe a location after construction or demolition, and detecting such changes is a first step toward recognizing when stored visual evidence should be reviewed. Interpreting \emph{why} a change happened is outside the scope of this project.
+
+% ---------------------------------------------------------------------------
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{Classical change detection.} Early methods compare co-registered images directly through image differencing, ratioing, or change vector analysis, followed by a threshold \citep{singh1989review, bovolo2007cva}. They need no training labels, but because they measure any spectral difference, they are sensitive to illumination, seasonal and sensor differences.
+
+\paragraph{Deep change detection.} \citet{daudt2018fully} introduced fully convolutional networks for change detection, including an early-fusion variant that concatenates the two images as input channels---the design we use---and Siamese variants that encode each image separately. \citet{chen2020levir} released LEVIR-CD together with STANet, a Siamese network with spatial-temporal attention. Transformer-based models such as BIT \citep{chen2021bit} and ChangeFormer \citep{bandara2022changeformer} further improved results on this benchmark. Our goal is not to compete with these state-of-the-art models but to measure, under controlled conditions, how much a standard U-Net \citep{ronneberger2015unet} improves over differencing and how sensitive each is to image quality.
+
+\paragraph{Robustness to image corruptions.} \citet{hendrycks2019benchmarking} showed that image classifiers degrade sharply under common corruptions such as blur, noise, and JPEG compression. In change detection, such corruptions are especially harmful when they affect only one of the two images, because they create differences unrelated to the scene. We study this setting directly.
+
+% ---------------------------------------------------------------------------
+\section{Dataset}
+\label{sec:data}
+
+LEVIR-CD \citep{chen2020levir} contains 637 pairs of $1024 \times 1024$ Google Earth image patches (0.5\,m per pixel) from 20 regions in Texas, with 5--14 years between acquisitions. Expert-checked binary masks mark building changes (both new and demolished buildings). We use the official split of 445 training, 64 validation, and 128 test pairs. To reduce memory use, each image is divided into 16 non-overlapping $256 \times 256$ patches \emph{within its own split}, giving 7{,}120 / 1{,}024 / 2{,}048 patches; no patch of a test image is ever seen during training or model selection. Change pixels are a small minority of all pixels, which makes accuracy uninformative and motivates the change-class metrics in Section~\ref{sec:setup}. The dataset is licensed for academic use only.
+
+% ---------------------------------------------------------------------------
+\section{Method}
+\label{sec:method}
+
+Let $\mathbf{A}, \mathbf{B} \in [0,255]^{H \times W \times 3}$ be the co-registered before and after images and $\mathbf{Y} \in \{0,1\}^{H \times W}$ the reference change mask.
+
+\subsection{Baseline: thresholded absolute differencing}
+The change score of pixel $p$ is the mean absolute RGB difference,
+\begin{equation}
+  s(p) = \frac{1}{3 \cdot 255} \sum_{c=1}^{3} \left| B_c(p) - A_c(p) \right| \in [0,1],
+\end{equation}
+and a pixel is predicted as changed if $s(p) \ge \tau$. The single global threshold $\tau$ is chosen to maximise change-class F1 on the validation split (searched over 256 evenly spaced values) and is then applied unchanged to the test split.
+
+\subsection{U-Net}
+We use a standard U-Net \citep{ronneberger2015unet} with an early-fusion input: $\mathbf{A}$ and $\mathbf{B}$ are normalised and concatenated into a six-channel tensor, so that the first convolution can compare the two dates directly \citep{daudt2018fully}. The encoder has four down-sampling stages (two $3{\times}3$ convolutions with batch normalisation and ReLU, then $2{\times}2$ max-pooling), with 32, 64, 128, 256 and 512 channels; the decoder mirrors it with transposed convolutions and skip connections. A final $1{\times}1$ convolution outputs one logit per pixel, and pixels with sigmoid probability $\ge 0.5$ are predicted as changed. The model has 7.8\,M parameters.
+
+Because change pixels are rare, we train with the sum of binary cross-entropy and a Dice loss \citep{milletari2016vnet} computed over each mini-batch:
+\begin{equation}
+  \mathcal{L} = \mathrm{BCE}(\hat{\mathbf{Y}}, \mathbf{Y}) + 1 - \frac{2\sum_p \hat{Y}(p)Y(p) + 1}{\sum_p \hat{Y}(p) + \sum_p Y(p) + 1}.
+\end{equation}
+
+\subsection{Image-quality augmentation}
+In the third experiment, during training only, each of the two images is independently and randomly degraded. Brightness is scaled by a factor drawn from $\mathcal{U}(0.6, 1.4)$, Gaussian blur is applied with $\sigma \sim \mathcal{U}(0.5, 3.0)$ pixels, and the image is JPEG-compressed with quality drawn from $\{10,\dots,79\}$; each operation is applied with probability 0.5. Because the two images are degraded independently, the network sees pairs whose quality differs, and must learn that such differences are not building changes. All other settings are identical to the U-Net without this augmentation.
+
+% ---------------------------------------------------------------------------
+\section{Experimental Setup}
+\label{sec:setup}
+
+\paragraph{Training.} Both U-Nets are trained for 40 epochs with AdamW \citep{loshchilov2019adamw} (learning rate $10^{-3}$, weight decay $10^{-4}$), a cosine learning-rate schedule, batch size 16, mixed precision, and random $90^\circ$ rotations and flips applied identically to both images and the mask. The random seed, data split and training budget are the same for both. The checkpoint with the highest validation F1 is used for testing. Training took \tbd{N} minutes per model on \tbd{GPU type, e.g. an NVIDIA T4 (Google Colab)}.
+
+\paragraph{Metrics.} For the change class we report precision $P = \frac{TP}{TP+FP}$, recall $R = \frac{TP}{TP+FN}$, $F_1 = \frac{2PR}{P+R}$ and $\mathrm{IoU} = \frac{TP}{TP+FP+FN}$, where the counts are accumulated over all pixels of the test split.
+
+\paragraph{Robustness test.} We create degraded copies of the test set by modifying only the after image $\mathbf{B}$, simulating two acquisitions of different quality, and keep the original labels. Severities are fixed in advance: brightness factors $\{0.6, 0.8, 1.2, 1.4\}$, Gaussian blur $\sigma \in \{1, 2, 3\}$ pixels, and JPEG quality $\{50, 30, 10\}$. The baseline threshold and U-Net weights are not re-tuned for these conditions.
+
+% ---------------------------------------------------------------------------
+\section{Results}
+\label{sec:results}
+
+\subsection{Clean test set}
+
+\begin{table}[t]
+\centering
+\caption{Change-class results (\%) on the clean LEVIR-CD test set. Best value in each column in bold.}
+\label{tab:main}
+\resulttable{main_results}
+\end{table}
+
+Table~\ref{tab:main} compares the three methods. \tbd{Describe the main comparison: by how many F1 / IoU points does the U-Net improve over differencing? Is the gain mainly from precision (fewer false alarms) or recall? Does quality augmentation change clean-test performance (slightly lower, equal, higher)?}
+
+Figure~\ref{fig:qual} shows example predictions. \tbd{Describe what the figure shows: e.g. differencing produces scattered false alarms on roads, vegetation and shadowed areas, while the U-Net outlines whole buildings; note any cases where the U-Net misses small buildings or merges adjacent ones.}
+
+\begin{figure}[t]
+\centering
+\resultfig{qualitative}{\linewidth}
+\caption{Test examples. From left: before image, after image, reference mask, and predictions of each method. In the prediction panels, white is correctly detected change, red is a false alarm and green is a missed change.}
+\label{fig:qual}
+\end{figure}
+
+\subsection{Robustness to image quality}
+
+\begin{table}[t]
+\centering
+\caption{Test F1 (\%) when the after image is degraded. Numbers in parentheses are the change relative to the clean test set.}
+\label{tab:robust}
+\resulttable{robustness}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\resultfig{robustness}{\linewidth}
+\caption{Test F1 as a function of degradation severity of the after image. The clean condition corresponds to brightness factor 1, blur $\sigma = 0$ and JPEG quality 100.}
+\label{fig:robust}
+\end{figure}
+
+Table~\ref{tab:robust} and Figure~\ref{fig:robust} report results under degradation. \tbd{Describe, for each family (brightness, blur, JPEG): how much does each method lose? Is differencing the most sensitive, particularly to brightness changes, as expected? Does the augmented U-Net lose less than the plain U-Net, and at which severities is the difference largest?}
+
+\subsection{Training behaviour}
+
+\begin{figure}[t]
+\centering
+\resultfig{training_curves}{0.85\linewidth}
+\caption{Training loss and validation F1 for both U-Nets.}
+\label{fig:curves}
+\end{figure}
+
+Figure~\ref{fig:curves} shows the training curves. \tbd{One or two sentences: did both models converge within 40 epochs? At which epoch was the best validation F1 reached? Is the augmented model's training loss higher, as expected when training inputs are harder?}
+
+% ---------------------------------------------------------------------------
+\section{Discussion and Failure Cases}
+\label{sec:discussion}
+
+\tbd{Summarise whether each part of the hypothesis is supported by the measured results. Be explicit if a part is not supported.}
+
+\paragraph{Failure cases.} \tbd{Using the qualitative figures (including \texttt{figures/qualitative\_jpeg10.png}), discuss where the U-Net still fails. Candidate categories to check: very small buildings (a few pixels wide), buildings in shadow, vegetation and bare-soil changes adjacent to construction, buildings cut by patch borders, and annotation ambiguity.}
+
+\paragraph{Limitations.} The study uses a single dataset from one geographic area (Texas) and one image source; results may not transfer to other regions, sensors, or resolutions. Each U-Net configuration was trained once with one random seed, so small differences between models may be within run-to-run variation. Synthetic degradations approximate, but do not reproduce, real differences between acquisitions such as viewing angle, season, or misregistration. Finally, we compare against a simple baseline and a standard U-Net rather than state-of-the-art change-detection architectures \citep{chen2021bit, bandara2022changeformer}.
+
+% ---------------------------------------------------------------------------
+\section{Conclusion}
+\label{sec:conclusion}
+
+We compared thresholded image differencing with a six-channel U-Net for building change detection on LEVIR-CD and tested how both respond to changes in image quality. \tbd{Two or three sentences with the main measured findings and their implication.} Future work could evaluate Siamese and transformer-based architectures, test on additional regions and sensors, train with several random seeds, and study real rather than synthetic differences between acquisitions.
+
+\subsubsection*{Reproducibility}
+All code, the exact training configuration, and a notebook that reproduces every table and figure are available at \url{https://github.com/RichWilliams772/satellite-building-change-detection}.
+
+\bibliography{references}
+\bibliographystyle{tmlr}
+
+\end{document}

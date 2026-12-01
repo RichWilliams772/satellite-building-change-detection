@@ -1,0 +1,26 @@
+# Data and model weights are large; keep them out of git.
+data/
+checkpoints/
+smoke/
+smoke2/
+*.pt
+*.zip
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# LaTeX build files
+paper/*.aux
+paper/*.log
+paper/*.out
+paper/*.bbl
+paper/*.blg
+paper/*.synctex.gz
+paper/*.fdb_latexmk
+paper/*.fls
+
+.DS_Store
