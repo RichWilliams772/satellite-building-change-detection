@@ -66,6 +66,8 @@ def main():
     ap.add_argument("--device", default="auto")
     ap.add_argument("--no-amp", action="store_true", help="disable mixed precision on CUDA")
     ap.add_argument("--max-batches", type=int, default=0, help="debug: limit batches per epoch")
+    ap.add_argument("--resume", action="store_true",
+                    help="continue from <out>/last.pt if it exists (e.g. after a Colab disconnect)")
     args = ap.parse_args()
 
     set_seed(args.seed)
@@ -95,12 +97,35 @@ def main():
     scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
 
     log_path = out / "log.csv"
-    with open(log_path, "w", newline="") as f:
-        csv.writer(f).writerow(["epoch", "lr", "train_loss", "val_precision", "val_recall",
-                                "val_f1", "val_iou", "seconds"])
-
     best_f1 = -1.0
-    for epoch in range(1, args.epochs + 1):
+    start_epoch = 1
+    if args.resume and (out / "last.pt").exists():
+        ck = torch.load(out / "last.pt", map_location=device, weights_only=False)
+        model.load_state_dict(ck["model"])
+        if "optimizer" in ck:
+            opt.load_state_dict(ck["optimizer"])
+            sched.load_state_dict(ck["scheduler"])
+            scaler.load_state_dict(ck["scaler"])
+        best_f1 = ck.get("best_f1", ck["val"]["f1"])
+        start_epoch = ck["epoch"] + 1
+        torch.manual_seed(args.seed + ck["epoch"])
+        # Drop log rows for epochs that were not checkpointed.
+        if log_path.exists():
+            with open(log_path) as f:
+                rows = [r for r in csv.reader(f)]
+            rows = rows[:1] + [r for r in rows[1:] if r and int(r[0]) <= ck["epoch"]]
+            with open(log_path, "w", newline="") as f:
+                csv.writer(f).writerows(rows)
+        if start_epoch > args.epochs:
+            print(f"Already trained for {ck['epoch']} epochs (best val F1 {best_f1:.4f}). Nothing to do.")
+            return
+        print(f"Resuming from epoch {start_epoch} (best val F1 so far {best_f1:.4f})")
+    else:
+        with open(log_path, "w", newline="") as f:
+            csv.writer(f).writerow(["epoch", "lr", "train_loss", "val_precision", "val_recall",
+                                    "val_f1", "val_iou", "seconds"])
+
+    for epoch in range(start_epoch, args.epochs + 1):
         model.train()
         t0 = time.time()
         total, n = 0.0, 0
@@ -131,11 +156,19 @@ def main():
                                     f"{val['precision']:.5f}", f"{val['recall']:.5f}",
                                     f"{val['f1']:.5f}", f"{val['iou']:.5f}", f"{secs:.1f}"])
 
-        state = {"model": model.state_dict(), "epoch": epoch, "val": val, "args": vars(args)}
-        torch.save(state, out / "last.pt")
-        if val["f1"] > best_f1:
+        is_best = val["f1"] > best_f1
+        if is_best:
             best_f1 = val["f1"]
+        state = {"model": model.state_dict(), "epoch": epoch, "val": val, "args": vars(args),
+                 "best_f1": best_f1}
+        if is_best:
             torch.save(state, out / "best.pt")
+        # last.pt also carries optimiser state so training can resume after a disconnect.
+        # Written to a temp file first so a disconnect mid-save can't corrupt it.
+        state.update(optimizer=opt.state_dict(), scheduler=sched.state_dict(),
+                     scaler=scaler.state_dict())
+        torch.save(state, out / "last.pt.tmp")
+        (out / "last.pt.tmp").replace(out / "last.pt")
 
     print(f"Done. Best val F1 = {best_f1:.4f}. Checkpoints in {out}")
 

@@ -112,7 +112,7 @@ bash tests/smoke_test.sh
 
 ### Option 1: Google Colab (recommended if you have no NVIDIA GPU)
 
-Open [`notebooks/run_on_colab.ipynb`](notebooks/run_on_colab.ipynb) in Colab, choose a **T4 GPU** runtime, and run every cell. Total time is about 1.5–2.5 hours. Checkpoints are copied to your Google Drive.
+Open [`notebooks/run_on_colab.ipynb`](notebooks/run_on_colab.ipynb) in Colab, choose a **T4 GPU** runtime, and run every cell. Total time is about 1.5–2.5 hours. Checkpoints and results are saved to your Google Drive after every epoch. If Colab disconnects, reconnect and choose **Run all** again: training resumes from the last saved epoch (`--resume`).
 
 ### Option 2: locally
 
