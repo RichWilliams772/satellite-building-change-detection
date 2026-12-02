@@ -60,6 +60,12 @@ def main_table(rows, out):
     return methods, "\n".join(md)
 
 
+def _delta(d):
+    """Signed change in points, printing 0.0 rather than -0.0."""
+    d = round(d, 1)
+    return "0.0" if d == 0 else f"{d:+.1f}"
+
+
 def robustness_table(rows, methods, out):
     conds = []
     for r in rows:
@@ -75,7 +81,7 @@ def robustness_table(rows, methods, out):
         vals = [f1[(c, m)] for m in methods]
         cells = bold_best(vals)
         if c != "clean":
-            cells = [f"{cell} ({(v - clean[m]) * 100:+.1f})" for cell, v, m in zip(cells, vals, methods)]
+            cells = [f"{cell} ({_delta((v - clean[m]) * 100)})" for cell, v, m in zip(cells, vals, methods)]
         label = c.replace("brightness=", "Brightness $\\times$").replace("blur=", "Blur $\\sigma$=") \
                  .replace("jpeg=", "JPEG q=").replace("clean", "Clean")
         lines.append(f"{label} & " + " & ".join(cells) + " \\\\")

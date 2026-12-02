@@ -1,0 +1,17 @@
+{
+  "data": "data/levir256",
+  "out": "checkpoints/unet",
+  "quality_aug": false,
+  "quality_p": 0.5,
+  "epochs": 40,
+  "batch_size": 16,
+  "lr": 0.001,
+  "weight_decay": 0.0001,
+  "base": 32,
+  "workers": 4,
+  "seed": 42,
+  "device": "auto",
+  "no_amp": false,
+  "max_batches": 0,
+  "resume": true
+}

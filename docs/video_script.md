@@ -1,11 +1,10 @@
 # Walkthrough video: outline and script (10 minutes)
 
-**Format:** screen recording with voice-over (Zoom, QuickTime "New Screen Recording", or OBS). Keep the slides or the README on one side and VS Code / Colab on the other.
+**Format:** screen recording with voice-over (Zoom, QuickTime "New Screen Recording", or OBS). Keep the slides or the README on one side and VS Code / Kaggle on the other.
 
 **Before recording:**
 
-- Finish training so you can show real numbers.
-- Open these tabs in this order: the GitHub repo page → `README.md` → `changedet/` code in VS Code → the Colab notebook with its outputs → `paper/figures/*.png` → the compiled paper PDF.
+- Open these tabs in this order: the GitHub repo page → `README.md` → `changedet/` code in VS Code → your Kaggle notebook (the finished version, Logs tab) → `paper/figures/*.png` → the compiled paper PDF.
 - Set your editor font to about 16 pt so code is readable in the video.
 
 Times are targets. Lines in *italics* are suggested narration; say them in your own words.
@@ -60,24 +59,25 @@ Times are targets. Lines in *italics* are suggested narration; say them in your 
 
 ## 6:00–6:45 · Running it (brief demo)
 
-**Show:** the Colab notebook scrolled through its outputs, then `tests/smoke_test.sh` running in the VS Code terminal.
+**Show:** your Kaggle notebook's finished version ("Successfully ran" in the Logs tab), then `tests/smoke_test.sh` running in the VS Code terminal.
 
-- *"The whole pipeline runs from one notebook on a free Colab GPU, and there's a smoke test that checks every script on synthetic data in about a minute."*
+- *"The whole pipeline runs from one notebook on a free Kaggle T4 GPU. The full run took about two and a half hours, about an hour per U-Net. There's also a smoke test that checks every script on synthetic data in about a minute."*
 
 ## 6:45–8:45 · Results
 
-**Show:** `results/summary.md` or Table 1 in the paper, then `qualitative.png`, then `robustness.png`, then `qualitative_jpeg10.png`.
+**Show:** the clean results table in the README (or Table 1 in the paper), then `qualitative.png`, then `robustness.png`, then `qualitative_jpeg10.png`.
 
-- **Clean results:** state F1 and IoU for each method. Say whether the U-Net's gain comes mostly from precision or from recall.
-- **Qualitative figure:** explain the colour code (white = correct, red = false alarm, green = missed). Point to one example where differencing has many red pixels and the U-Net doesn't.
-- **Robustness plot:** walk through brightness, blur and JPEG. Which method drops the most? Does augmentation flatten the U-Net's curve?
-- *"So, the hypothesis: part 1 was [supported / not supported], and part 2 was [supported / partly supported / not supported]."* Be honest if a result was surprising.
+- **Clean results:** *"On the test set, image differencing gets an F1 of 13% and an IoU of 7%. The U-Net gets 88.4% F1 and 79.3% IoU. That's a gain of 75 F1 points."*
+- **Why differencing fails:** *"Its precision is only 10.6%, so nine out of ten pixels it flags aren't building changes. Its recall is 17%, so it also misses most new buildings."*
+- **Qualitative figure:** explain the colours (white = correct, red = false alarm, green = missed). Point to the third row: differencing is covered in red along roads and trees, and the U-Net outlines just the three houses. Then point to the first row, where differencing misses the new houses on a former field.
+- **Robustness plot:** *"Augmentation costs about 3 F1 points on clean images, from 88.4 to 85.3. But look at blur: at sigma 3, the plain U-Net falls to 9% F1. It basically stops detecting anything; its recall drops to under 5%. The augmented U-Net stays at 81.5%. Heavy JPEG compression has the opposite effect: the plain U-Net starts reporting compression artifacts as changes and drops to 49.5%, while the augmented one keeps 75%."*
+- **Hypothesis verdict:** *"Both parts of my hypothesis are supported. The U-Net is far more accurate than differencing, and augmentation makes it much more robust to large drops in image quality. The trade-off is a small loss on clean images."*
 
 ## 8:45–9:30 · Failure cases and limitations
 
 **Show:** one or two examples with green (missed) or red (false alarm) regions.
 
-- Small buildings, shadows, vegetation, and buildings cut by patch borders.
+- The remaining U-Net errors: building outlines slightly off, dense rows of half-built houses (second row), and a long building at a patch border that both U-Nets miss (fourth row). Under JPEG q=10, the plain U-Net also reports false alarms around trees (third row of `qualitative_jpeg10.png`).
 - Limitations: one dataset from one region, one seed per model, synthetic rather than real degradations, and a standard U-Net rather than state-of-the-art change-detection models.
 
 ## 9:30–10:00 · Conclusion and links

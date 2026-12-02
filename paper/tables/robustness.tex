@@ -1,0 +1,18 @@
+\begin{tabular}{lccc}
+\toprule
+Test condition & Image differencing & U-Net & U-Net + quality aug. \\
+\midrule
+Clean & 13.03 & \textbf{88.44} & 85.29 \\
+\midrule
+Brightness $\times$0.6 & 9.77 (-3.3) & 67.07 (-21.4) & \textbf{80.46} (-4.8) \\
+Brightness $\times$0.8 & 10.73 (-2.3) & \textbf{85.65} (-2.8) & 84.36 (-0.9) \\
+Brightness $\times$1.2 & 13.96 (+0.9) & \textbf{87.28} (-1.2) & 84.45 (-0.8) \\
+Brightness $\times$1.4 & 14.51 (+1.5) & \textbf{82.27} (-6.2) & 81.28 (-4.0) \\
+Blur $\sigma$=1.0 & 12.85 (-0.2) & 80.28 (-8.2) & \textbf{84.82} (-0.5) \\
+Blur $\sigma$=2.0 & 12.72 (-0.3) & 33.84 (-54.6) & \textbf{83.72} (-1.6) \\
+Blur $\sigma$=3.0 & 12.63 (-0.4) & 8.98 (-79.5) & \textbf{81.53} (-3.8) \\
+JPEG q=50 & 12.89 (-0.1) & 84.01 (-4.4) & \textbf{84.15} (-1.1) \\
+JPEG q=30 & 13.00 (0.0) & \textbf{84.76} (-3.7) & 83.31 (-2.0) \\
+JPEG q=10 & 12.89 (-0.1) & 49.54 (-38.9) & \textbf{75.08} (-10.2) \\
+\bottomrule
+\end{tabular}

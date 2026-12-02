@@ -6,7 +6,9 @@ Comparing images of the same place taken years apart shows where buildings have 
 
 > **Hypothesis.** A U-Net trained on paired images detects building changes more accurately than thresholded differencing, measured by change-class F1 and IoU. Quality augmentation reduces the drop in performance on degraded test images.
 
-<!-- After running the experiments, replace this line with: ![Qualitative results](paper/figures/qualitative.png) -->
+![Qualitative results: before, after, reference, and predictions of each method](paper/figures/qualitative.png)
+
+*Test examples. In the prediction panels, white = correctly detected change, red = false alarm, green = missed change.*
 
 ---
 
@@ -25,12 +27,49 @@ Comparing images of the same place taken years apart shows where buildings have 
 
 ## Results
 
-> ⏳ **Results pending.** Running `scripts/make_report.py` writes the final numbers to `results/summary.md`. Paste them here once training is finished.
+All numbers are for the change class on the LEVIR-CD **test** split (2,048 patches from 128 held-out image pairs), with true/false positives and negatives summed over all test pixels. Each U-Net was trained once (seed 42) for 40 epochs on a Kaggle T4 GPU, which took about 62 minutes per model.
 
-**Clean LEVIR-CD test set** (change class, accumulated over all test pixels):
+**Clean test set (%)**
 
 | Method | Precision | Recall | F1 | IoU |
 |---|---|---|---|---|
+| Image differencing + threshold | 10.56 | 17.02 | 13.03 | 6.97 |
+| U-Net | **89.83** | **87.10** | **88.44** | **79.28** |
+| U-Net + quality augmentation | 86.13 | 84.47 | 85.29 | 74.35 |
+
+**Test F1 (%) when the *after* image is degraded** (change from clean in brackets)
+
+| Condition | Image differencing | U-Net | U-Net + quality aug. |
+|---|---|---|---|
+| Clean | 13.03 | **88.44** | 85.29 |
+| Brightness ×0.6 | 9.77 | 67.07 (−21.4) | **80.46** (−4.8) |
+| Brightness ×0.8 | 10.73 | **85.65** (−2.8) | 84.36 (−0.9) |
+| Brightness ×1.2 | 13.96 | **87.28** (−1.2) | 84.45 (−0.8) |
+| Brightness ×1.4 | 14.51 | **82.27** (−6.2) | 81.28 (−4.0) |
+| Blur σ = 1 | 12.85 | 80.28 (−8.2) | **84.82** (−0.5) |
+| Blur σ = 2 | 12.72 | 33.84 (−54.6) | **83.72** (−1.6) |
+| Blur σ = 3 | 12.63 | 8.98 (−79.5) | **81.53** (−3.8) |
+| JPEG q = 50 | 12.89 | 84.01 (−4.4) | **84.15** (−1.1) |
+| JPEG q = 30 | 13.00 | **84.76** (−3.7) | 83.31 (−2.0) |
+| JPEG q = 10 | 12.89 | 49.54 (−38.9) | **75.08** (−10.2) |
+
+![Test F1 versus degradation severity](paper/figures/robustness.png)
+
+**Findings**
+
+- **The U-Net is far more accurate than differencing.** It improves F1 from 13.0% to 88.4% and IoU from 7.0% to 79.3%. Differencing fires on roads, vegetation, shadows and lighting changes (precision 10.6%), and it misses many new buildings whose colour differs only slightly from what was there before (recall 17.0%).
+- **Quality augmentation trades a little clean accuracy for much more robustness.** It costs 3.2 F1 points on clean images. Under strong degradation, though, the plain U-Net collapses, and the augmented one stays above 75% F1:
+  - blur σ = 3: 9.0% → 81.5%
+  - JPEG quality 10: 49.5% → 75.1%
+  - brightness ×0.6: 67.1% → 80.5%
+
+  Under mild degradation the two U-Nets are within about 3 points of each other.
+- **How the plain U-Net fails.** Under blur it stops detecting changes: recall drops to 4.7% at σ = 3 while precision stays above 92%. Under heavy JPEG compression it produces false alarms instead, and precision drops to 38.8%.
+- **Differencing barely moves under degradation**, but only because it is already close to its floor on clean images.
+
+Full per-condition precision, recall and IoU are in [`results/metrics.csv`](results/metrics.csv). The training logs are in [`results/training_logs/`](results/training_logs/).
+
+---|---|---|---|---|
 | Image differencing + threshold | – | – | – | – |
 | U-Net | – | – | – | – |
 | U-Net + quality augmentation | – | – | – | – |
@@ -114,7 +153,11 @@ bash tests/smoke_test.sh
 
 Open [`notebooks/run_on_colab.ipynb`](notebooks/run_on_colab.ipynb) in Colab, choose a **T4 GPU** runtime, and run every cell. Total time is about 1.5–2.5 hours. Checkpoints and results are saved to your Google Drive after every epoch. If Colab disconnects, reconnect and choose **Run all** again: training resumes from the last saved epoch (`--resume`).
 
-### Option 2: locally
+### Option 2: Kaggle (keeps running with your laptop off)
+
+Upload `train.zip`, `val.zip` and `test.zip` as a private Kaggle dataset, then import [`notebooks/run_on_kaggle.ipynb`](notebooks/run_on_kaggle.ipynb) into a Kaggle notebook. Attach the dataset with **Add Input**, turn on a **GPU** accelerator and **Internet**, and click **Save Version → Save & Run All**. Download `results_and_figures.zip` from the version's **Output** tab when it finishes.
+
+### Option 3: locally
 
 ```bash
 # 1. Crop into 256x256 patches (official splits preserved)
@@ -155,7 +198,8 @@ scripts/
   evaluate.py              clean + degraded test evaluation -> results/metrics.csv
   make_report.py           LaTeX tables, robustness plot, training curves
   visualize.py             qualitative comparison figure
-notebooks/run_on_colab.ipynb   end-to-end GPU run
+notebooks/run_on_colab.ipynb   end-to-end GPU run (Google Colab)
+notebooks/run_on_kaggle.ipynb  end-to-end GPU run (Kaggle, runs in the background)
 tests/smoke_test.sh        end-to-end check on synthetic data
 paper/                     TMLR-format paper draft (tables/figures filled by make_report.py)
 docs/video_script.md       outline for the 10-minute walkthrough video

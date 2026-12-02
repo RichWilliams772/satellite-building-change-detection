@@ -36,7 +36,7 @@ Image Differencing versus U-Net Segmentation}
 \maketitle
 
 \begin{abstract}
-Images of the same location taken years apart reveal where buildings have been constructed or demolished, but comparing them automatically is hard: simple pixel differencing responds equally to new buildings and to irrelevant changes in illumination, shadows, vegetation, and image quality. We compare three approaches on the LEVIR-CD building change detection benchmark: (1) absolute image differencing with a global threshold selected on the validation split, (2) a U-Net that receives the before and after RGB images concatenated as six input channels, and (3) the same U-Net trained with random brightness, blur, and JPEG-compression augmentation. On the clean test set, the U-Net reaches a change-class F1 of \tbd{XX.X}\% and IoU of \tbd{XX.X}\%, compared with \tbd{XX.X}\% F1 and \tbd{XX.X}\% IoU for differencing. We further evaluate all methods on controlled degradations of the test images. \tbd{One sentence on whether quality augmentation reduced the drop in F1 under brightness, blur, and compression changes, with the size of the effect.} Code and instructions to reproduce all results are available at \url{https://github.com/RichWilliams772/satellite-building-change-detection}.
+Images of the same location taken years apart reveal where buildings have been constructed or demolished, but comparing them automatically is hard: simple pixel differencing responds equally to new buildings and to irrelevant changes in illumination, shadows, vegetation, and image quality. We compare three approaches on the LEVIR-CD building change detection benchmark: (1) absolute image differencing with a global threshold selected on the validation split, (2) a U-Net that receives the before and after RGB images concatenated as six input channels, and (3) the same U-Net trained with random brightness, blur, and JPEG-compression augmentation. On the clean test set, the U-Net reaches a change-class F1 of 88.4\% and IoU of 79.3\%, compared with 13.0\% F1 and 7.0\% IoU for differencing. We further evaluate all methods on controlled degradations of the test images. Quality augmentation lowers clean-test F1 by 3.2 points but makes the U-Net far more robust: under strong blur ($\sigma=3$) and heavy JPEG compression (quality 10), its F1 stays at 81.5\% and 75.1\%, whereas the U-Net trained without it drops to 9.0\% and 49.5\%. Code and instructions to reproduce all results are available at \url{https://github.com/RichWilliams772/satellite-building-change-detection}.
 \end{abstract}
 
 % ---------------------------------------------------------------------------
@@ -56,7 +56,7 @@ Our contributions are:
 \begin{itemize}
   \item A controlled comparison of thresholded differencing and a six-channel U-Net on LEVIR-CD \citep{chen2020levir}, with the official data split preserved and the baseline threshold selected on validation data only.
   \item A robustness test in which the post-change test image is darkened or brightened, blurred, or JPEG-compressed at fixed severities while labels are kept, and an ablation showing the effect of image-quality augmentation under an identical training budget.
-  \item An analysis of remaining failure cases (small buildings, shadows, vegetation) and an open-source implementation.
+  \item An analysis of the remaining failure cases (building boundaries, dense construction sites, buildings at patch borders, and false alarms on vegetation under compression) and an open-source implementation.
 \end{itemize}
 
 This work also connects to a broader research interest in AI systems that rely on evolving information sources: an older image may no longer describe a location after construction or demolition, and detecting such changes is a first step toward recognizing when stored visual evidence should be reviewed. Interpreting \emph{why} a change happened is outside the scope of this project.
@@ -105,11 +105,11 @@ In the third experiment, during training only, each of the two images is indepen
 \section{Experimental Setup}
 \label{sec:setup}
 
-\paragraph{Training.} Both U-Nets are trained for 40 epochs with AdamW \citep{loshchilov2019adamw} (learning rate $10^{-3}$, weight decay $10^{-4}$), a cosine learning-rate schedule, batch size 16, mixed precision, and random $90^\circ$ rotations and flips applied identically to both images and the mask. The random seed, data split and training budget are the same for both. The checkpoint with the highest validation F1 is used for testing. Training took \tbd{N} minutes per model on \tbd{GPU type, e.g. an NVIDIA T4 (Google Colab)}.
+\paragraph{Training.} Both U-Nets are trained for 40 epochs with AdamW \citep{loshchilov2019adamw} (learning rate $10^{-3}$, weight decay $10^{-4}$), a cosine learning-rate schedule, batch size 16, mixed precision, and random $90^\circ$ rotations and flips applied identically to both images and the mask. The random seed, data split and training budget are the same for both. The checkpoint with the highest validation F1 is used for testing. Training took about 62 minutes per model on a single NVIDIA T4 GPU (Kaggle).
 
 \paragraph{Metrics.} For the change class we report precision $P = \frac{TP}{TP+FP}$, recall $R = \frac{TP}{TP+FN}$, $F_1 = \frac{2PR}{P+R}$ and $\mathrm{IoU} = \frac{TP}{TP+FP+FN}$, where the counts are accumulated over all pixels of the test split.
 
-\paragraph{Robustness test.} We create degraded copies of the test set by modifying only the after image $\mathbf{B}$, simulating two acquisitions of different quality, and keep the original labels. Severities are fixed in advance: brightness factors $\{0.6, 0.8, 1.2, 1.4\}$, Gaussian blur $\sigma \in \{1, 2, 3\}$ pixels, and JPEG quality $\{50, 30, 10\}$. The baseline threshold and U-Net weights are not re-tuned for these conditions.
+\paragraph{Robustness test.} We create degraded copies of the test set by modifying only the after image $\mathbf{B}$, simulating two acquisitions of different quality, and keep the original labels. Severities are fixed in advance: brightness factors $\{0.6, 0.8, 1.2, 1.4\}$, Gaussian blur $\sigma \in \{1, 2, 3\}$ pixels, and JPEG quality $\{50, 30, 10\}$. The baseline threshold and U-Net weights are not re-tuned for these conditions. Note that these severities lie within the ranges sampled by the training-time augmentation (Section~\ref{sec:method}), so the test measures robustness to degradations of the kinds seen during training, not to unseen types of corruption.
 
 % ---------------------------------------------------------------------------
 \section{Results}
@@ -124,9 +124,9 @@ In the third experiment, during training only, each of the two images is indepen
 \resulttable{main_results}
 \end{table}
 
-Table~\ref{tab:main} compares the three methods. \tbd{Describe the main comparison: by how many F1 / IoU points does the U-Net improve over differencing? Is the gain mainly from precision (fewer false alarms) or recall? Does quality augmentation change clean-test performance (slightly lower, equal, higher)?}
+Table~\ref{tab:main} compares the three methods. The U-Net improves change-class F1 by 75.4 points (from 13.0\% to 88.4\%) and IoU by 72.3 points (from 7.0\% to 79.3\%). The gain comes from both kinds of error. Differencing has a precision of only 10.6\%, meaning most pixels it flags are not building changes, and a recall of 17.0\%. With the threshold that maximises validation F1, it labels 8.2\% of test pixels as changed while only 5.1\% truly changed, and most of these detections are in the wrong places. The U-Net reaches 89.8\% precision and 87.1\% recall. Quality augmentation lowers clean-test performance slightly, by 3.2 F1 and 4.9 IoU points (85.3\% F1, 74.4\% IoU), with precision and recall falling by similar amounts.
 
-Figure~\ref{fig:qual} shows example predictions. \tbd{Describe what the figure shows: e.g. differencing produces scattered false alarms on roads, vegetation and shadowed areas, while the U-Net outlines whole buildings; note any cases where the U-Net misses small buildings or merges adjacent ones.}
+Figure~\ref{fig:qual} shows example predictions. Differencing produces scattered false alarms along road edges, vegetation and tree shadows. In several patches it also misses new buildings entirely, for example in the first row, where houses replace a grass field. Both U-Nets outline the new buildings as compact shapes with few false alarms. Their remaining errors are concentrated along building boundaries, in dense blocks of attached buildings under construction (second row), and in one long building at the edge of a patch (fourth row) that both models miss.
 
 \begin{figure}[t]
 \centering
@@ -151,7 +151,16 @@ Figure~\ref{fig:qual} shows example predictions. \tbd{Describe what the figure s
 \label{fig:robust}
 \end{figure}
 
-Table~\ref{tab:robust} and Figure~\ref{fig:robust} report results under degradation. \tbd{Describe, for each family (brightness, blur, JPEG): how much does each method lose? Is differencing the most sensitive, particularly to brightness changes, as expected? Does the augmented U-Net lose less than the plain U-Net, and at which severities is the difference largest?}
+\begin{figure}[t]
+\centering
+\resultfig{qualitative_jpeg10}{\linewidth}
+\caption{The first four test examples of Figure~\ref{fig:qual} with the after image JPEG-compressed at quality 10. Colours as in Figure~\ref{fig:qual}.}
+\label{fig:qualjpeg}
+\end{figure}
+
+Table~\ref{tab:robust} and Figure~\ref{fig:robust} report results under degradation. Differencing changes little under any degradation (9.8--14.5\% F1), but only because its clean performance is already low. The plain U-Net is sensitive to all three families, and each causes a different kind of failure. Darkening the after image to a brightness factor of 0.6 lowers its F1 by 21.4 points, mostly through lower recall (60.4\%). Blur is the most damaging: F1 falls to 33.8\% at $\sigma=2$ and 9.0\% at $\sigma=3$. In this case precision stays above 92\% while recall collapses to 4.7\%, so the network largely stops reporting changes when the after image is blurred. Heavy JPEG compression (quality 10) has the opposite effect: precision falls to 38.8\% as compression artefacts are reported as changes, and F1 drops to 49.5\%.
+
+The augmented U-Net loses at most 4.8 F1 points under any brightness or blur level, and 10.2 points at JPEG quality 10. It outperforms the plain U-Net by 13.4, 49.9, 72.5 and 25.5 F1 points at brightness 0.6, blur $\sigma=2$, blur $\sigma=3$ and JPEG quality 10, respectively. Under mild degradations (brightness factors 0.8--1.4 and JPEG quality 30), the plain U-Net remains 1--3 points better, consistent with its higher clean accuracy.
 
 \subsection{Training behaviour}
 
@@ -162,15 +171,15 @@ Table~\ref{tab:robust} and Figure~\ref{fig:robust} report results under degradat
 \label{fig:curves}
 \end{figure}
 
-Figure~\ref{fig:curves} shows the training curves. \tbd{One or two sentences: did both models converge within 40 epochs? At which epoch was the best validation F1 reached? Is the augmented model's training loss higher, as expected when training inputs are harder?}
+Figure~\ref{fig:curves} shows the training curves. Both models were still improving slowly at the end of training. The best validation F1 was reached at epoch 39 for the U-Net (88.2\%) and at epoch 38 for the augmented U-Net (85.5\%), and validation F1 changed by less than one point over the last ten epochs. As expected, the augmented model has a higher training loss throughout (0.25 vs.\ 0.15 at epoch 40), because its inputs are harder.
 
 % ---------------------------------------------------------------------------
 \section{Discussion and Failure Cases}
 \label{sec:discussion}
 
-\tbd{Summarise whether each part of the hypothesis is supported by the measured results. Be explicit if a part is not supported.}
+Both parts of the hypothesis are supported, with one qualification. First, the U-Net detects building changes far more accurately than thresholded differencing, by 75.4 F1 and 72.3 IoU points on the clean test set. Second, image-quality augmentation substantially improves performance when image quality varies strongly: it prevents the collapse of the plain U-Net under blur, heavy compression and strong darkening. The qualification is that augmentation is not free. On clean images and under mild degradations the augmented model is 1--3 F1 points worse, so whether it is preferable depends on how much image quality is expected to vary in practice.
 
-\paragraph{Failure cases.} \tbd{Using the qualitative figures (including \texttt{figures/qualitative\_jpeg10.png}), discuss where the U-Net still fails. Candidate categories to check: very small buildings (a few pixels wide), buildings in shadow, vegetation and bare-soil changes adjacent to construction, buildings cut by patch borders, and annotation ambiguity.}
+\paragraph{Failure cases.} Three patterns recur in Figures~\ref{fig:qual} and~\ref{fig:qualjpeg}. First, errors concentrate at building boundaries: predicted outlines are slightly too large or too small, which lowers IoU even when every building is found. Second, dense rows of attached buildings under construction (second row) are partly missed, possibly because partially built structures look different from finished roofs. Third, a long building along the right edge of one patch (fourth row) is missed by both U-Nets, even though differencing marks part of it. It lies along the patch border, so the network sees it with little surrounding context. Under heavy JPEG compression (Figure~\ref{fig:qualjpeg}), the plain U-Net also reports large false alarms around trees and vegetation (third row), which the augmented model largely avoids.
 
 \paragraph{Limitations.} The study uses a single dataset from one geographic area (Texas) and one image source; results may not transfer to other regions, sensors, or resolutions. Each U-Net configuration was trained once with one random seed, so small differences between models may be within run-to-run variation. Synthetic degradations approximate, but do not reproduce, real differences between acquisitions such as viewing angle, season, or misregistration. Finally, we compare against a simple baseline and a standard U-Net rather than state-of-the-art change-detection architectures \citep{chen2021bit, bandara2022changeformer}.
 
@@ -178,7 +187,7 @@ Figure~\ref{fig:curves} shows the training curves. \tbd{One or two sentences: di
 \section{Conclusion}
 \label{sec:conclusion}
 
-We compared thresholded image differencing with a six-channel U-Net for building change detection on LEVIR-CD and tested how both respond to changes in image quality. \tbd{Two or three sentences with the main measured findings and their implication.} Future work could evaluate Siamese and transformer-based architectures, test on additional regions and sensors, train with several random seeds, and study real rather than synthetic differences between acquisitions.
+We compared thresholded image differencing with a six-channel U-Net for building change detection on LEVIR-CD and tested how both respond to changes in image quality. The U-Net improved change-class F1 from 13.0\% to 88.4\%, showing that learning which differences matter is far more effective than measuring how much pixels changed. Training with brightness, blur and JPEG augmentation cost 3.2 F1 points on clean images, but kept F1 at 75\% or above under every degradation we tested, while the plain U-Net fell as low as 9.0\%. Where image quality varies between acquisitions, quality augmentation is a simple and effective safeguard. Future work could evaluate Siamese and transformer-based architectures, test on additional regions and sensors, train with several random seeds, and study real rather than synthetic differences between acquisitions.
 
 \subsubsection*{Reproducibility}
 All code, the exact training configuration, and a notebook that reproduces every table and figure are available at \url{https://github.com/RichWilliams772/satellite-building-change-detection}.
