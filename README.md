@@ -210,7 +210,9 @@ results/                   metrics written by the scripts
 
 ## Paper and video
 
-- **Paper draft:** [`paper/main.tex`](paper/main.tex), using the TMLR template. Build it with `cd paper && latexmk -pdf main.tex`, or upload the `paper/` folder to Overleaf.
+- **Paper draft:** [paper.pdf](https://github.com/user-attachments/files/35755698/paper.pdf)
+
+
 - **Walkthrough video (10 min):** *link to be added*. The outline is in [`docs/video_script.md`](docs/video_script.md).
 
 ---
