@@ -10,12 +10,11 @@
 \usepackage{xcolor}
 \usepackage{amsmath}
 
-% Red placeholders: everything marked \tbd{...} must be replaced once results are in.
-% Search the file for "\tbd" to find them all. Set \showtbdfalse to check the final layout.
+
 \newif\ifshowtbd\showtbdtrue
 \newcommand{\tbd}[1]{\ifshowtbd\textcolor{red}{[#1]}\fi}
 
-% Insert a table / figure produced by scripts/make_report.py, or a placeholder if not yet generated.
+
 \newcommand{\resulttable}[1]{\IfFileExists{tables/#1.tex}{\input{tables/#1.tex}}%
   {\fbox{\parbox{0.8\linewidth}{\centering\textcolor{red}{Run \texttt{scripts/make\_report.py} to generate \texttt{tables/\detokenize{#1}.tex}}}}}}
 \newcommand{\resultfig}[2]{\IfFileExists{figures/#1.png}{\includegraphics[width=#2]{figures/#1.png}}%
