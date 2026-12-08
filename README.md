@@ -213,7 +213,9 @@ results/                   metrics written by the scripts
 - **Paper draft:** [paper.pdf](https://github.com/user-attachments/files/35755698/paper.pdf)
 
 
-- **Walkthrough video (10 min):** *link to be added*. The outline is in [`docs/video_script.md`](docs/video_script.md).
+- **Walkthrough video: https://fau-edu.zoom.us/rec/share/07dcISnhBSFbDeXGPsnEGJ6jAswa60tg3EGloXnDMurEuogIcANyOZJILvHzOlr8.Hi-ej3rk80VRj3mA
+View in Zoom
+
 
 ---
 
